@@ -1,0 +1,37 @@
+import type { GameplaySlice, LabManifest } from './types';
+
+const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`Invalid gameplay lab manifest: ${message}`);
+}
+
+function validateSlice(slice: GameplaySlice, seen: Set<string>): void {
+  assert(ID_PATTERN.test(slice.id), `slice id "${slice.id}" must be kebab-case`);
+  assert(!seen.has(slice.id), `duplicate slice id "${slice.id}"`);
+  seen.add(slice.id);
+  assert(Boolean(slice.title.trim()), `${slice.id} needs a title`);
+  assert(Boolean(slice.group.trim()), `${slice.id} needs a group`);
+  assert(Boolean(slice.description.trim()), `${slice.id} needs a description`);
+  assert(slice.checks.length > 0, `${slice.id} needs at least one acceptance check`);
+  assert(slice.checks.every((check) => Boolean(check.trim())), `${slice.id} has an empty acceptance check`);
+  assert(Boolean(slice.launch.url.trim()), `${slice.id} needs a launch URL`);
+
+  const variants = new Set<string>();
+  for (const variant of slice.variants ?? []) {
+    assert(ID_PATTERN.test(variant.id), `variant id "${variant.id}" must be kebab-case`);
+    assert(!variants.has(variant.id), `duplicate variant "${variant.id}" in ${slice.id}`);
+    variants.add(variant.id);
+    assert(Boolean(variant.title.trim()), `${slice.id}/${variant.id} needs a title`);
+  }
+}
+
+export function validateManifest(manifest: LabManifest): LabManifest {
+  assert(manifest.schemaVersion === 1, 'schemaVersion must be 1');
+  assert(Boolean(manifest.name.trim()), 'name is required');
+  assert(manifest.slices.length > 0, 'at least one slice is required');
+  const seen = new Set<string>();
+  manifest.slices.forEach((slice) => validateSlice(slice, seen));
+  return manifest;
+}
+

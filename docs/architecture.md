@@ -1,0 +1,56 @@
+# Architecture
+
+## Extraction boundary
+
+The original Three K Stars field lab proved five ideas in a real game:
+
+1. Every feature is easier to judge in a small, deep-linked scene.
+2. A stable seed turns subjective feedback into a reproducible conversation.
+3. Acceptance checks belong beside the running build, not in a distant ticket.
+4. Verdicts and notes must be isolated per slice and sub-demo.
+5. The lab must run the real gameplay code whenever possible.
+
+The original implementation mixed those reusable ideas with RTS-specific
+autoplay controllers, path overlays, match rules, telemetry panels, and DOM
+layout assumptions. This repository extracts the workflow while leaving those
+game-specific systems behind.
+
+## Components
+
+| Component | Owns | Does not own |
+| --- | --- | --- |
+| Manifest | Slice taxonomy, briefs, checks, launch URLs, variants | Game data or scene loading |
+| Router | Exact slice, variant, and seed deep links | In-game routing |
+| Lab store | Local checks, verdict, note, JSON export | Cloud accounts or issue tracking |
+| Shell UI | Navigation, iframe, brief, controls, telemetry feed | Rendering or simulating gameplay |
+| Protocol | Optional commands and observable events | Engine APIs or transport guarantees |
+| Slice | The real focused gameplay feature | Lab navigation and run history |
+
+The dependency points inward: the shell knows only the manifest and protocol;
+a slice does not import shell internals. A slice that sends no messages still
+works.
+
+## Why URLs are the adapter
+
+A URL is the smallest common launch contract. Browser games and engine Web
+exports run directly. A native workflow can point to a companion page with
+launch instructions, an editor deep link, a video stream, or a remote build.
+This avoids pretending one JavaScript package can directly embed every engine.
+
+## Data model
+
+`LabManifest` contains ordered `GameplaySlice` records. Each slice can contain
+variants that override its URL or query parameters. Persistent records use
+`slice-id` for a primary slice and `slice-id:variant-id` for a variant, ensuring
+feedback never leaks between comparisons.
+
+Storage is local-first and namespaced by lab name. Export format version 1 is a
+portable snapshot, designed to be attached to a pull request or bug report.
+
+## Security note
+
+The example shell accepts protocol messages only from its active iframe window.
+Production deployments should also restrict accepted origins and the iframe
+`sandbox`/`allow` list for their environment. Never embed an untrusted build
+with capabilities it does not need.
+
