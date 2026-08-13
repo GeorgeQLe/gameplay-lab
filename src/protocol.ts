@@ -12,15 +12,22 @@ export type GameToLabMessage =
 
 export type WithoutProtocol<T> = T extends unknown ? Omit<T, 'protocol'> : never;
 
+const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const optionalString = (value: unknown): value is string | undefined => value === undefined || typeof value === 'string';
+const stringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+
 export function isGameMessage(value: unknown): value is GameToLabMessage {
-  if (!value || typeof value !== 'object') return false;
-  const message = value as Partial<GameToLabMessage>;
-  return message.protocol === LAB_PROTOCOL && ['ready', 'status', 'metric', 'log'].includes(message.type ?? '');
+  if (!object(value) || value.protocol !== LAB_PROTOCOL) return false;
+  if (value.type === 'ready') return value.capabilities === undefined || stringArray(value.capabilities);
+  if (value.type === 'status') return typeof value.status === 'string' && optionalString(value.detail);
+  if (value.type === 'metric') return typeof value.name === 'string' && typeof value.value === 'number' && Number.isFinite(value.value) && optionalString(value.unit);
+  if (value.type === 'log') return ['info', 'warn', 'error'].includes(String(value.level)) && typeof value.message === 'string';
+  return false;
 }
 
-export function createLabBridge(target: Window = window.parent) {
+export function createLabBridge(target: Window = window.parent, targetOrigin = new URL(document.referrer || window.location.href).origin) {
   const emit = (message: WithoutProtocol<GameToLabMessage>) =>
-    target.postMessage({ protocol: LAB_PROTOCOL, ...message }, '*');
+    target.postMessage({ protocol: LAB_PROTOCOL, ...message }, targetOrigin);
   return {
     ready: (capabilities?: string[]) => emit({ type: 'ready', capabilities }),
     status: (status: string, detail?: string) => emit({ type: 'status', status, detail }),

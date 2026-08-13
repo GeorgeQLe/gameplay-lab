@@ -2,7 +2,7 @@ import type { LabManifest } from './src/types';
 
 /** Replace these examples with focused scenes from your game. */
 const manifest: LabManifest = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   name: 'Gameplay Lab',
   description: 'Small experiments. Fast feedback. Reproducible results.',
   build: 'starter 0.1',
@@ -14,9 +14,9 @@ const manifest: LabManifest = {
       group: 'Player controller',
       description: 'Compare acceleration models in a controlled obstacle lane.',
       checks: [
-        'Direction changes feel responsive',
-        'Stopping distance is predictable',
-        'Collision never traps the player',
+        { id: 'responsive-direction', text: 'Direction changes feel responsive' },
+        { id: 'predictable-stop', text: 'Stopping distance is predictable' },
+        { id: 'no-trap', text: 'Collision never traps the player' },
       ],
       instructions: ['Move with WASD or arrow keys', 'Reach each checkpoint', 'Reset before comparing variants'],
       launch: { url: '/slices/movement.html' },
@@ -32,9 +32,9 @@ const manifest: LabManifest = {
       group: 'Combat',
       description: 'Tune wind-up, hit-stop, and recovery without loading the full game.',
       checks: [
-        'The attack tell is readable',
-        'Impact timing matches the effect',
-        'Recovery leaves a fair punish window',
+        { id: 'readable-tell', text: 'The attack tell is readable' },
+        { id: 'impact-timing', text: 'Impact timing matches the effect' },
+        { id: 'fair-recovery', text: 'Recovery leaves a fair punish window' },
       ],
       instructions: ['Click or press Space to attack', 'Watch the wind-up marker', 'Compare three consecutive hits'],
       launch: { url: '/slices/combat.html' },
@@ -45,7 +45,11 @@ const manifest: LabManifest = {
       title: 'Your next slice',
       group: 'Template',
       description: 'A blank harness showing the integration contract for a new isolated feature.',
-      checks: ['The scene starts from a known state', 'Reset reproduces the same result', 'The feature has one clear success signal'],
+      checks: [
+        { id: 'known-state', text: 'The scene starts from a known state' },
+        { id: 'repeatable-reset', text: 'Reset reproduces the same result' },
+        { id: 'success-signal', text: 'The feature has one clear success signal' },
+      ],
       launch: { url: '/slices/empty.html' },
       tags: ['template'],
     },
@@ -53,4 +57,3 @@ const manifest: LabManifest = {
 };
 
 export default manifest;
-

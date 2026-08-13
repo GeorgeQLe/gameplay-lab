@@ -1,5 +1,10 @@
 export type LabVerdict = 'pass' | 'issue' | 'untested';
 
+export interface AcceptanceCheck {
+  id: string;
+  text: string;
+}
+
 export interface SliceLaunch {
   /** URL of a web build, local harness, stream, or explanatory page. */
   url: string;
@@ -20,7 +25,7 @@ export interface GameplaySlice {
   title: string;
   group: string;
   description: string;
-  checks: string[];
+  checks: AcceptanceCheck[];
   launch: SliceLaunch;
   variants?: SliceVariant[];
   tags?: string[];
@@ -28,7 +33,7 @@ export interface GameplaySlice {
 }
 
 export interface LabManifest {
-  schemaVersion: 1;
+  schemaVersion: 2;
   name: string;
   description?: string;
   build?: string;
@@ -43,16 +48,30 @@ export interface ActiveCase {
 }
 
 export interface SliceRecord {
+  schemaVersion: 2;
   verdict: LabVerdict;
-  checks: boolean[];
+  checks: Record<string, boolean>;
   note: string;
   updatedAt: string;
 }
 
-export interface LabSessionExport {
+export interface LabRun {
   schemaVersion: 1;
+  id: string;
+  savedAt: string;
+  sliceId: string;
+  variantId?: string;
+  seed: number;
+  verdict: LabVerdict;
+  checks: Record<string, boolean>;
+  note: string;
+  events: import('./protocol').GameToLabMessage[];
+}
+
+export interface LabSessionExport {
+  schemaVersion: 2;
   exportedAt: string;
   lab: Pick<LabManifest, 'name' | 'build'>;
   records: Record<string, SliceRecord>;
+  runs: LabRun[];
 }
-

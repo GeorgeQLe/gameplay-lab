@@ -21,7 +21,7 @@ game-specific systems behind.
 | --- | --- | --- |
 | Manifest | Slice taxonomy, briefs, checks, launch URLs, variants | Game data or scene loading |
 | Router | Exact slice, variant, and seed deep links | In-game routing |
-| Lab store | Local checks, verdict, note, JSON export | Cloud accounts or issue tracking |
+| Lab store | Stable check IDs, verdict, note, immutable run history, JSON export | Cloud accounts or issue tracking |
 | Shell UI | Navigation, iframe, brief, controls, telemetry feed | Rendering or simulating gameplay |
 | Protocol | Optional commands and observable events | Engine APIs or transport guarantees |
 | Slice | The real focused gameplay feature | Lab navigation and run history |
@@ -44,13 +44,16 @@ variants that override its URL or query parameters. Persistent records use
 `slice-id` for a primary slice and `slice-id:variant-id` for a variant, ensuring
 feedback never leaks between comparisons.
 
-Storage is local-first and namespaced by lab name. Export format version 1 is a
-portable snapshot, designed to be attached to a pull request or bug report.
+Storage is local-first and namespaced by lab name. Export format version 2
+contains current per-variant progress plus immutable saved runs, designed to be
+attached to a pull request or bug report. Legacy index-based check arrays are
+mapped to the current stable check IDs when read.
 
 ## Security note
 
 The example shell accepts protocol messages only from its active iframe window.
-Production deployments should also restrict accepted origins and the iframe
-`sandbox`/`allow` list for their environment. Never embed an untrusted build
-with capabilities it does not need.
-
+The shell accepts protocol messages only when both the active iframe window and
+its resolved origin match. Outbound messages use that exact origin. Integrated
+slices must apply the same source-and-origin checks and should keep the iframe
+`sandbox`/`allow` list minimal. Never embed an untrusted build with capabilities
+it does not need.

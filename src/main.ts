@@ -1,16 +1,18 @@
 import './style.css';
-import manifestSource from '../gameplay-lab.config';
+import manifestSource from '#gameplay-lab-config';
 import { validateManifest } from './manifest';
 import { caseKey, labUrl, launchUrl, routeToCase } from './router';
 import { LAB_PROTOCOL, isGameMessage, type GameToLabMessage, type LabToGameMessage, type WithoutProtocol } from './protocol';
 import { LabStore } from './storage';
-import type { LabVerdict, SliceRecord } from './types';
+import type { LabRun, LabVerdict, SliceRecord } from './types';
 
 const manifest = validateManifest(manifestSource);
 const active = routeToCase(manifest, new URLSearchParams(location.search));
 const activeKey = caseKey(active);
 const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-let record = store.read(activeKey);
+let record = store.read(activeKey, active.slice.checks);
+const eventTranscript: GameToLabMessage[] = [];
+const connectedCapabilities = new Set<string>();
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const frameUrl = launchUrl(active);
@@ -42,7 +44,7 @@ function aiBrief(): string {
     `Verdict: ${record.verdict}`,
     '',
     '## Acceptance checks',
-    ...active.slice.checks.map((check, index) => `- [${record.checks[index] ? 'x' : ' '}] ${check}`),
+    ...active.slice.checks.map((check) => `- [${record.checks[check.id] ? 'x' : ' '}] ${check.text}`),
     '',
     '## Field note',
     record.note || '(none yet)',
@@ -90,9 +92,10 @@ app.innerHTML = `
     <h1>${escapeHtml(active.variant?.title ?? active.slice.title)}</h1>
     <p>${escapeHtml(active.variant?.description ?? active.slice.description)}</p>
     ${active.slice.instructions?.length ? `<ol>${active.slice.instructions.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>` : ''}
-    <div class="checks">${active.slice.checks.map((check, index) => `<label><input type="checkbox" data-check="${index}" ${record.checks[index] ? 'checked' : ''}><i></i><span>${escapeHtml(check)}</span></label>`).join('')}</div>
+    <div class="checks">${active.slice.checks.map((check) => `<label><input type="checkbox" data-check="${escapeHtml(check.id)}" ${record.checks[check.id] ? 'checked' : ''}><i></i><span>${escapeHtml(check.text)}</span></label>`).join('')}</div>
     <div class="verdict"><span>VERDICT</span><div>${(['pass', 'issue', 'untested'] as LabVerdict[]).map((value) => `<button data-verdict="${value}" class="${record.verdict === value ? 'selected' : ''}">${value === 'issue' ? 'FLAG ISSUE' : value.toUpperCase()}</button>`).join('')}</div></div>
     <label class="note"><span>FIELD NOTE</span><textarea rows="3" placeholder="Capture a repro, observation, or next change…">${escapeHtml(record.note)}</textarea></label>
+    <button class="ai-brief" data-save-run>SAVE IMMUTABLE RUN</button>
     <button class="ai-brief" data-ai>COPY AI HANDOFF</button>
   </section>`;
 
@@ -107,10 +110,11 @@ function persist(): void {
 }
 
 function send(message: WithoutProtocol<LabToGameMessage>): void {
-  frame.contentWindow?.postMessage({ protocol: LAB_PROTOCOL, ...message }, '*');
+  frame.contentWindow?.postMessage({ protocol: LAB_PROTOCOL, ...message }, new URL(frameUrl).origin);
 }
 
 function addEvent(message: GameToLabMessage): void {
+  eventTranscript.push(structuredClone(message));
   const row = document.createElement('p');
   row.dataset.type = message.type;
   if (message.type === 'metric') row.textContent = `${message.name.toUpperCase()}  ${message.value}${message.unit ?? ''}`;
@@ -128,9 +132,11 @@ frame.addEventListener('load', () => {
 });
 
 window.addEventListener('message', (event) => {
-  if (event.source !== frame.contentWindow || !isGameMessage(event.data)) return;
+  if (event.source !== frame.contentWindow || event.origin !== new URL(frameUrl).origin || !isGameMessage(event.data)) return;
   addEvent(event.data);
   if (event.data.type === 'ready') {
+    connectedCapabilities.clear();
+    for (const capability of event.data.capabilities ?? []) connectedCapabilities.add(capability);
     status.textContent = 'CONNECTED';
     document.querySelector('.connection-dot')?.classList.add('connected');
   } else if (event.data.type === 'status') {
@@ -142,8 +148,8 @@ window.addEventListener('message', (event) => {
 document.querySelectorAll<HTMLButtonElement>('[data-command]').forEach((button) => {
   button.addEventListener('click', () => {
     const command = button.dataset.command as 'play' | 'pause' | 'reset';
-    send({ type: 'command', command });
-    if (command === 'reset') frame.src = frame.src;
+    if (command === 'reset' && !connectedCapabilities.has('reset')) frame.src = frame.src;
+    else send({ type: 'command', command });
   });
 });
 
@@ -154,7 +160,7 @@ document.querySelector<HTMLInputElement>('[data-seed]')!.addEventListener('chang
 
 document.querySelectorAll<HTMLInputElement>('[data-check]').forEach((checkbox) => {
   checkbox.addEventListener('change', () => {
-    record.checks[Number(checkbox.dataset.check)] = checkbox.checked;
+    record.checks[checkbox.dataset.check!] = checkbox.checked;
     persist();
   });
 });
@@ -183,6 +189,25 @@ document.querySelector<HTMLButtonElement>('[data-collapse]')!.addEventListener('
 
 document.querySelector<HTMLButtonElement>('[data-export]')!.addEventListener('click', () => {
   download(`gameplay-lab-${new Date().toISOString().slice(0, 10)}.json`, store.export(manifest));
+});
+
+document.querySelector<HTMLButtonElement>('[data-save-run]')!.addEventListener('click', (event) => {
+  const button = event.currentTarget as HTMLButtonElement;
+  const run: LabRun = {
+    schemaVersion: 1,
+    id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    savedAt: new Date().toISOString(),
+    sliceId: active.slice.id,
+    variantId: active.variant?.id,
+    seed: active.seed,
+    verdict: record.verdict,
+    checks: structuredClone(record.checks),
+    note: record.note,
+    events: structuredClone(eventTranscript),
+  };
+  store.saveRun(run);
+  button.textContent = 'RUN SAVED';
+  window.setTimeout(() => { button.textContent = 'SAVE IMMUTABLE RUN'; }, 1800);
 });
 
 document.querySelector<HTMLButtonElement>('[data-ai]')!.addEventListener('click', async (event) => {

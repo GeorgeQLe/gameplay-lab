@@ -53,9 +53,9 @@ Edit [`gameplay-lab.config.ts`](gameplay-lab.config.ts):
   group: 'Traversal',
   description: 'Tune acquire, pull, release, and retained momentum.',
   checks: [
-    'A valid anchor is obvious before firing',
-    'Release preserves readable momentum',
-    'Reset reproduces the same obstacle layout',
+    { id: 'anchor-readability', text: 'A valid anchor is obvious before firing' },
+    { id: 'retained-momentum', text: 'Release preserves readable momentum' },
+    { id: 'repeatable-reset', text: 'Reset reproduces the same obstacle layout' },
   ],
   launch: { url: 'http://localhost:9000/grapple-lab' },
   variants: [
@@ -87,19 +87,34 @@ binary observation. See [the full AI workflow](docs/ai-workflow.md).
 A slice can signal readiness and metrics with plain browser messages:
 
 ```js
+const labOrigin = new URL(document.referrer).origin;
 parent.postMessage({
   protocol: 'gameplay-lab/v1',
   type: 'metric',
   name: 'landing-speed',
   value: 8.4,
   unit: 'm/s',
-}, '*');
+}, labOrigin);
 ```
 
 Import `createLabBridge` from `src/protocol.ts` when your slice shares this
 TypeScript project. For cross-origin builds, copy the documented message shapes
 instead of adding a dependency. The protocol and engine adapter patterns are in
 [docs/integration.md](docs/integration.md).
+
+## Daisenjutsu pilot example
+
+Run Daisenjutsu at `http://127.0.0.1:4173`, then start the generic shell on its
+separate port:
+
+```bash
+npm run dev:daisenjutsu
+```
+
+The example in `examples/daisenjutsu/` compares battlefield-first and
+brief-first presentations of the same Maneuver Basics fixture. Save each
+completed comparison with **Save immutable run**; exports include both current
+progress and the append-only run ledger.
 
 ## Design boundaries
 
@@ -117,4 +132,3 @@ before it has a build.
 
 Issues and focused pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md).
 Gameplay Lab is available under the [MIT License](LICENSE).
-

@@ -13,10 +13,26 @@ describe('lab store', () => {
   it('isolates parent and variant results and exports both', () => {
     const storage = new MemoryStorage();
     const store = new LabStore('test', storage);
-    store.write('movement-feel', { verdict: 'pass', checks: [true, true, true], note: 'baseline' });
-    store.write('movement-feel:weighty', { verdict: 'issue', checks: [false], note: 'slow reversal' });
+    store.write('movement-feel', { verdict: 'pass', checks: { 'responsive-direction': true }, note: 'baseline' });
+    store.write('movement-feel:weighty', { verdict: 'issue', checks: { 'responsive-direction': false }, note: 'slow reversal' });
     expect(store.read('movement-feel').verdict).toBe('pass');
     expect(store.read('movement-feel:weighty').note).toBe('slow reversal');
     expect(store.export(config).records['movement-feel:weighty']?.verdict).toBe('issue');
+  });
+
+  it('migrates index-based checks and keeps immutable runs in exports', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('gameplay-lab:test:movement-feel', JSON.stringify({ verdict: 'pass', checks: [true, false], note: 'legacy' }));
+    const store = new LabStore('test', storage);
+    const record = store.read('movement-feel', config.slices[0]!.checks);
+    expect(record.checks).toMatchObject({ 'responsive-direction': true, 'predictable-stop': false });
+    store.saveRun({ schemaVersion: 1, id: 'run-1', savedAt: '2026-08-13T00:00:00.000Z', sliceId: 'movement-feel', seed: 1337, verdict: 'pass', checks: record.checks, note: 'kept', events: [] });
+    expect(store.export(config).runs.map((run) => run.id)).toEqual(['run-1']);
+  });
+
+  it('drops malformed stored runs without affecting valid history', () => {
+    const storage = new MemoryStorage();
+    storage.setItem('gameplay-lab:test:__runs__', JSON.stringify([{ schemaVersion: 1, id: 'bad' }]));
+    expect(new LabStore('test', storage).runs()).toEqual([]);
   });
 });

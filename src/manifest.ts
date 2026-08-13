@@ -14,7 +14,13 @@ function validateSlice(slice: GameplaySlice, seen: Set<string>): void {
   assert(Boolean(slice.group.trim()), `${slice.id} needs a group`);
   assert(Boolean(slice.description.trim()), `${slice.id} needs a description`);
   assert(slice.checks.length > 0, `${slice.id} needs at least one acceptance check`);
-  assert(slice.checks.every((check) => Boolean(check.trim())), `${slice.id} has an empty acceptance check`);
+  const checks = new Set<string>();
+  for (const check of slice.checks) {
+    assert(ID_PATTERN.test(check.id), `check id "${check.id}" in ${slice.id} must be kebab-case`);
+    assert(!checks.has(check.id), `duplicate check "${check.id}" in ${slice.id}`);
+    checks.add(check.id);
+    assert(Boolean(check.text.trim()), `${slice.id}/${check.id} has empty check text`);
+  }
   assert(Boolean(slice.launch.url.trim()), `${slice.id} needs a launch URL`);
 
   const variants = new Set<string>();
@@ -27,11 +33,10 @@ function validateSlice(slice: GameplaySlice, seen: Set<string>): void {
 }
 
 export function validateManifest(manifest: LabManifest): LabManifest {
-  assert(manifest.schemaVersion === 1, 'schemaVersion must be 1');
+  assert(manifest.schemaVersion === 2, 'schemaVersion must be 2');
   assert(Boolean(manifest.name.trim()), 'name is required');
   assert(manifest.slices.length > 0, 'at least one slice is required');
   const seen = new Set<string>();
   manifest.slices.forEach((slice) => validateSlice(slice, seen));
   return manifest;
 }
-

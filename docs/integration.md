@@ -34,8 +34,10 @@ type LabToGame =
   | { protocol: 'gameplay-lab/v1'; type: 'command'; command: 'play' | 'pause' | 'reset' };
 ```
 
-Validate the sender and message shape before acting. Cross-origin games should
-replace `'*'` with the expected lab origin in production.
+Validate the sender, origin, and complete message shape before acting. Derive
+the parent origin from an allowlist or the iframe referrer and never use `'*'`
+for production messages. The reference shell rejects messages that do not come
+from both its active iframe window and the iframe URL's origin.
 
 ## Engine patterns
 
@@ -56,4 +58,3 @@ Every focused scene should support a known initial state, same-seed reset,
 direct entry without menus, visible build/variant identity, and capture of the
 first meaningful divergence. Automated smoke tests should at minimum prove the
 slice loads and reset does not crash.
-
