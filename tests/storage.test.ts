@@ -33,6 +33,10 @@ describe('lab store', () => {
       other.clear(id);
     }
     const b = open({ build: 'B' });
+    expect(() => b.write(id, a.read(id))).toThrow(/another review/);
+    expect(b.read(id).verdict).toBe('untested');
+    expect(() => a.export({ ...config, build: 'B', contentRevision: 'spring' })).toThrow();
+    expect(() => a.export({ ...config, build: 'A', contentRevision: 'winter' })).toThrow();
     b.saveRun({ ...run, id: 'b' });
     const data = a.export({ ...config, build: 'A', contentRevision: 'spring' });
     expect(data.identity).toEqual(pin);

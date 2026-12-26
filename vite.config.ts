@@ -12,8 +12,17 @@ function starterRevision() {
   return createHash('sha256').update(JSON.stringify(pins)).digest('hex');
 }
 
-export default defineConfig(({ mode }) => ({
-  define: { __STARTER_CONTENT__: JSON.stringify(starterRevision()) ?? 'undefined' },
+export default defineConfig(({ mode, command }) => ({
+  define: { __STARTER_CONTENT__: command === 'build' ? JSON.stringify(starterRevision()) ?? 'undefined' : 'undefined' },
+  plugins: [{
+    name: 'starter-slice-revision',
+    apply: 'serve',
+    // Public files can change without restarting Vite. Recompute on every page load.
+    transformIndexHtml() {
+      const content = starterRevision();
+      return content ? [{ tag: 'meta', attrs: { name: 'starter-slice-revision', content }, injectTo: 'head-prepend' }] : [];
+    },
+  }],
   resolve: { alias: { '#gameplay-lab-config': path.resolve(mode === 'daisenjutsu' ? 'examples/daisenjutsu/gameplay-lab.config.ts' : 'gameplay-lab.config.ts') } },
   server: { port: mode === 'daisenjutsu' ? 4174 : 4173 },
   preview: { port: 4173 },

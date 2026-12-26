@@ -52,8 +52,8 @@ properties may invalidate a draft conservatively. Use immutable game revision
 IDs for both fields, including for external adapters. Rotate them whenever the
 target changes. The shell cannot verify the bytes served by a remote game.
 The bundled starter uses a digest of the flat, self-contained files under
-`public/slices` at Vite startup. Restart the dev server or rebuild after a
-content edit. Replace this example identity when integrating your own game.
+`public/slices` at build time or on each dev page load. Reload the dev page
+or rebuild after a content edit. Replace this example identity when integrating your own game.
 
 If either field or Web Crypto is unavailable, the shell keeps drafts only
 until navigation. Save a run or export before leaving. Unknown fields appear

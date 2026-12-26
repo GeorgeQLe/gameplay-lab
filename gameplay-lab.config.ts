@@ -8,7 +8,8 @@ const manifest: LabManifest = {
   name: 'Gameplay Lab',
   description: 'Small experiments. Fast feedback. Reproducible results.',
   build: 'starter 0.1',
-  contentRevision: typeof __STARTER_CONTENT__ === 'string' ? __STARTER_CONTENT__ : undefined,
+  contentRevision: typeof __STARTER_CONTENT__ === 'string' ? __STARTER_CONTENT__
+    : globalThis.document?.querySelector<HTMLMetaElement>('meta[name="starter-slice-revision"]')?.content,
   defaultSeed: 1337,
   slices: [
     {

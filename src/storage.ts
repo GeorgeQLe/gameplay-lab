@@ -74,6 +74,8 @@ export class LabStore {
   }
 
   write(caseId: string, record: Omit<SliceRecord, 'updatedAt' | 'schemaVersion'>): SliceRecord {
+    if (record.identity !== undefined && (!this.identity || !validIdentity(record.identity) ||
+      scope(record.identity) !== scope(this.identity))) throw new Error('Draft belongs to another review');
     const saved = { schemaVersion: 2 as const, ...record, identity: this.identity, updatedAt: new Date().toISOString() };
     if (this.transient) this.temporary.set(this.key(caseId), JSON.stringify(saved));
     else this.storage.setItem(this.key(caseId), JSON.stringify(saved));
@@ -113,6 +115,10 @@ export class LabStore {
   }
 
   export(manifest: LabManifest): LabSessionExport {
+    if (this.identity && ((manifest.build ?? null) !== this.identity.build ||
+      (manifest.contentRevision ?? null) !== this.identity.contentRevision)) {
+      throw new Error('Manifest belongs to another build or content revision');
+    }
     // Historical drafts have no reliable seed. Keep them available for export only.
     const legacy: Record<string, SliceRecord> = this.seed === undefined ? {} : new LabStore(this.namespace, this.storage).records(manifest);
     const edited = (records: Record<string, SliceRecord>) => Object.fromEntries(Object.entries(records).filter(([, record]) =>
