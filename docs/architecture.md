@@ -55,6 +55,12 @@ The bundled starter uses a digest of the flat, self-contained files under
 `public/slices` at build time or on each dev page load. Reload the dev page
 or rebuild after a content edit. Replace this example identity when integrating your own game.
 
+The movement example clears held directions when the game loses focus or
+the page is hidden. The player coasts to a stop under the selected model.
+Press a direction again after returning to resume movement. This is local
+to the example and needs no adapter or protocol change. Rebuilding the
+previous example restores its behavior and content identity.
+
 If either field or Web Crypto is unavailable, the shell keeps drafts only
 until navigation. Save a run or export before leaving. Unknown fields appear
 as null. Each newly saved run and export carries its own identity. Mixed
