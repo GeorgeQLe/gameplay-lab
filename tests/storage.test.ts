@@ -10,6 +10,27 @@ class MemoryStorage implements KeyValueStorage {
 }
 
 describe('lab store', () => {
+  it('keeps per-seed drafts separate and includes unscoped history only as legacy evidence', () => {
+    const storage = new MemoryStorage();
+    const id = 'movement-feel:snappy';
+    const legacy = new LabStore('test', storage);
+    const zero = new LabStore('test', storage, 0);
+    const other = new LabStore('test', storage, 42);
+    legacy.write(id, { verdict: 'pass', checks: { 'responsive-direction': true }, note: 'old draft' });
+    expect(zero.read(id)).toMatchObject({ verdict: 'untested', checks: {}, note: '' });
+    zero.write(id, { verdict: 'issue', checks: { 'no-trap': false }, note: 'zero only' });
+    expect(other.read(id).verdict).toBe('untested');
+    other.write(id, { verdict: 'pass', checks: { 'no-trap': true }, note: '42 only' });
+    const session = zero.export(config);
+    expect(session.seed).toBe(0);
+    expect(session.records[id]).toMatchObject({ verdict: 'issue', note: 'zero only' });
+    expect(session.unseededRecords).toEqual({ [id]: legacy.read(id) });
+    zero.clear(id);
+    expect(zero.read(id).verdict).toBe('untested');
+    expect(other.read(id).note).toBe('42 only');
+    expect(legacy.read(id).note).toBe('old draft');
+  });
+
   it('isolates parent and variant results and exports both', () => {
     const storage = new MemoryStorage();
     const store = new LabStore('test', storage);

@@ -19,5 +19,12 @@ describe('router', () => {
     expect(active.variant).toBeUndefined();
     expect(active.seed).toBe(1337);
   });
+
+  it('distinguishes a missing seed from an explicit zero', () => {
+    for (const search of ['', 'seed=', 'seed=%20']) {
+      expect(routeToCase(config, new URLSearchParams(search)).seed).toBe(config.defaultSeed);
+    }
+    expect(routeToCase(config, new URLSearchParams('seed=0')).seed).toBe(0);
+  });
 });
 

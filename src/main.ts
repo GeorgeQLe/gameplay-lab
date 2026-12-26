@@ -9,7 +9,7 @@ import type { LabRun, LabVerdict, SliceRecord } from './types';
 const manifest = validateManifest(manifestSource);
 const active = routeToCase(manifest, new URLSearchParams(location.search));
 const activeKey = caseKey(active);
-const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
+const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), window.localStorage, active.seed);
 let record = store.read(activeKey, active.slice.checks);
 const eventTranscript: GameToLabMessage[] = [];
 const connectedCapabilities = new Set<string>();
@@ -154,8 +154,10 @@ document.querySelectorAll<HTMLButtonElement>('[data-command]').forEach((button) 
 });
 
 document.querySelector<HTMLInputElement>('[data-seed]')!.addEventListener('change', (event) => {
-  const seed = Number((event.currentTarget as HTMLInputElement).value);
+  const input = event.currentTarget as HTMLInputElement;
+  const seed = input.valueAsNumber;
   if (Number.isSafeInteger(seed) && seed >= 0) location.href = labUrl(active.slice, active.variant, seed);
+  else input.value = String(active.seed);
 });
 
 document.querySelectorAll<HTMLInputElement>('[data-check]').forEach((checkbox) => {
@@ -165,11 +167,11 @@ document.querySelectorAll<HTMLInputElement>('[data-check]').forEach((checkbox) =
   });
 });
 
-document.querySelectorAll<HTMLButtonElement>('[data-verdict]').forEach((button) => {
+document.querySelectorAll<HTMLButtonElement>('button[data-verdict]').forEach((button) => {
   button.addEventListener('click', () => {
     record.verdict = button.dataset.verdict as LabVerdict;
     brief.dataset.verdict = record.verdict;
-    document.querySelectorAll('[data-verdict]').forEach((candidate) => candidate.classList.toggle('selected', candidate === button));
+    document.querySelectorAll('button[data-verdict]').forEach((candidate) => candidate.classList.toggle('selected', candidate === button));
     persist();
   });
 });

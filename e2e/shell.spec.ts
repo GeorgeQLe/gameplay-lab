@@ -14,3 +14,38 @@ test('connects a slice, records stable checks, and saves an immutable run', asyn
   await page.locator('[data-command="reset"]').click();
   await expect(page.locator('[data-detail]')).toContainText('seed 42');
 });
+
+test('a new seed cannot inherit a pass from the previous scenario', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async (text: string) => { document.body.dataset.handoff = text; } },
+    });
+  });
+  await page.goto('/?slice=movement-feel&variant=snappy&seed=42');
+  const check = page.locator('[data-check="responsive-direction"]');
+  const note = page.locator('.note textarea');
+  const selected = page.locator('.verdict button.selected');
+  await check.check();
+  await page.locator('button[data-verdict="pass"]').click();
+  await note.fill('Reviewed seed 42');
+  await page.locator('[data-save-run]').click();
+  await page.locator('[data-seed]').fill('99');
+  await page.locator('[data-seed]').press('Enter');
+  await expect(page.locator('.game-frame')).toHaveAttribute('src', /seed=99/);
+  await expect(check).not.toBeChecked();
+  await expect(note).toHaveValue('');
+  await expect(selected).toHaveText('UNTESTED');
+  await page.locator('[data-ai]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-handoff', /Seed: 99\nVerdict: untested/);
+  await page.locator('[data-save-run]').click();
+  const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('gameplay-lab:gameplay-lab:__runs__') ?? '[]'));
+  expect(runs).toMatchObject([
+    { seed: 42, verdict: 'pass', note: 'Reviewed seed 42' },
+    { seed: 99, verdict: 'untested', note: '' },
+  ]);
+  expect(runs[1].checks).toEqual({});
+  await page.goto('/?slice=movement-feel&variant=snappy&seed=42');
+  await expect(check).toBeChecked();
+  await expect(note).toHaveValue('Reviewed seed 42');
+  await expect(selected).toHaveText('PASS');
+});

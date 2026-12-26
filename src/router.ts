@@ -6,7 +6,8 @@ export function routeToCase(manifest: LabManifest, params: URLSearchParams): Act
   const requested = params.get('slice');
   const slice = manifest.slices.find((candidate) => candidate.id === requested) ?? manifest.slices[0]!;
   const variant = slice.variants?.find((candidate) => candidate.id === params.get('variant'));
-  const parsedSeed = Number(params.get('seed'));
+  const seedParam = params.get('seed')?.trim();
+  const parsedSeed = seedParam ? Number(seedParam) : NaN;
   const seed = Number.isSafeInteger(parsedSeed) && parsedSeed >= 0
     ? parsedSeed
     : manifest.defaultSeed ?? FALLBACK_SEED;
