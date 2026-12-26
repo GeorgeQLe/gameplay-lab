@@ -43,7 +43,26 @@ This avoids pretending one JavaScript package can directly embed every engine.
 variants that override its URL or query parameters. Draft keys use
 `slice-id@seed` for a primary slice and `slice-id:variant-id@seed` for a variant.
 Changing the seed loads that scenario's own verdict, checks and note. A new
-seed starts untested. Returning to a previous seed restores its draft.
+seed starts untested. Returning to a previous seed restores its draft when the
+review identity matches.
+
+The shell appends a JSON tuple containing the manifest's `build`, its
+`contentRevision` and the SHA-256 of the evaluated manifest JSON. Reordering
+properties may invalidate a draft conservatively. Use immutable game revision
+IDs for both fields, including for external adapters. Rotate them whenever the
+target changes. The shell cannot verify the bytes served by a remote game.
+The bundled starter uses a digest of the flat, self-contained files under
+`public/slices` at build time or on each dev page load. Reload the dev page
+or rebuild after a content edit. Replace this example identity when integrating your own game.
+
+If either field or Web Crypto is unavailable, the shell keeps drafts only
+until navigation. Save a run or export before leaving. Unknown fields appear
+as null. Each newly saved run and export carries its own identity. Mixed
+history retains the original snapshots, including older runs with no identity.
+An export's active identity applies only to its current drafts. Prior same-seed
+drafts from before this change are export-only in `unversionedRecords`.
+Rolling back restores the older keys. Export first and keep the current
+reader for versioned drafts. No stored draft is migrated on load.
 
 Storage is local-first and namespaced by lab name. Export format version 2
 keeps the existing case keys in `records` and identifies their active `seed`.

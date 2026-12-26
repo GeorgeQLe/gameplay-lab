@@ -10,6 +10,41 @@ class MemoryStorage implements KeyValueStorage {
 }
 
 describe('lab store', () => {
+  it('separates the same case and seed across builds, content and manifest changes', () => {
+    const storage = new MemoryStorage();
+    const id = 'movement-feel:snappy';
+    const old = new LabStore('test', storage, 42);
+    const pin = { build: 'A', contentRevision: 'spring', manifestSha256: 'a'.repeat(64) };
+    const open = (change = {}) => new LabStore('test', storage, 42, { ...pin, ...change });
+    const result = { verdict: 'pass' as const, checks: { 'no-trap': true }, note: 'prior' };
+    old.write(id, result);
+    const a = open();
+    expect(a.read(id).verdict).toBe('untested');
+    a.write(id, { ...result, note: 'build A' });
+    const run = { schemaVersion: 1 as const, id: 'a', savedAt: new Date().toISOString(),
+      sliceId: 'movement-feel', variantId: 'snappy', seed: 42, events: [], ...result };
+    old.saveRun({ ...run, id: 'legacy' });
+    a.saveRun(run);
+    for (const change of [{ build: 'B' }, { contentRevision: 'winter' }, { manifestSha256: 'b'.repeat(64) }]) {
+      const other = open(change);
+      expect(other.read(id)).toMatchObject({ verdict: 'untested', checks: {}, note: '' });
+      other.write(id, { ...result, note: 'other' });
+      expect(open().read(id).note).toBe('build A');
+      other.clear(id);
+    }
+    const b = open({ build: 'B' });
+    expect(() => b.write(id, a.read(id))).toThrow(/another review/);
+    expect(b.read(id).verdict).toBe('untested');
+    expect(() => a.export({ ...config, build: 'B', contentRevision: 'spring' })).toThrow();
+    expect(() => a.export({ ...config, build: 'A', contentRevision: 'winter' })).toThrow();
+    b.saveRun({ ...run, id: 'b' });
+    const data = a.export({ ...config, build: 'A', contentRevision: 'spring' });
+    expect(data.identity).toEqual(pin);
+    expect(data.unversionedRecords?.[id]?.note).toBe('prior');
+    expect(data.runs.map(r => r.identity)).toEqual([undefined, pin, { ...pin, build: 'B' }]);
+    expect(old.read(id).note).toBe('prior');
+  });
+
   it('keeps per-seed drafts separate and includes unscoped history only as legacy evidence', () => {
     const storage = new MemoryStorage();
     const id = 'movement-feel:snappy';
@@ -29,6 +64,34 @@ describe('lab store', () => {
     expect(zero.read(id).verdict).toBe('untested');
     expect(other.read(id).note).toBe('42 only');
     expect(legacy.read(id).note).toBe('old draft');
+  });
+
+  it('never restores a missing or contradictory identity and retains raw historical entries', () => {
+    const storage = new MemoryStorage();
+    const id = 'movement-feel';
+    const identity = { build: 'alpha', contentRevision: 'winter', manifestSha256: '0'.repeat(64) };
+    const a = new LabStore('test', storage, 0, identity);
+    const result = { verdict: 'pass' as const, checks: {}, note: 'first' };
+    a.write(id, result);
+    const key = [...storage.data.keys()][0]!;
+    for (const altered of [undefined, {}, { ...identity, build: 'beta' }, null]) {
+      storage.setItem(key, JSON.stringify({ ...result, identity: altered }));
+      expect(a.read(id).verdict).toBe('untested');
+    }
+    const missing = { ...identity, contentRevision: null };
+    const temporary = new LabStore('test', storage, 0, missing);
+    temporary.write(id, result);
+    expect(temporary.read(id).verdict).toBe('pass');
+    expect(new LabStore('test', storage, 0, missing).read(id).verdict).toBe('untested');
+    const run = { schemaVersion: 1 as const, id: 'r', savedAt: new Date().toISOString(),
+      sliceId: id, seed: 0, events: [], ...result };
+    expect(() => a.saveRun({ ...run, seed: 2 })).toThrow();
+    expect(() => a.saveRun({ ...run, identity: missing })).toThrow();
+    const history = 'gameplay-lab:test:__runs__';
+    storage.setItem(history, JSON.stringify([{ ...run, identity: {} }]));
+    a.saveRun(run);
+    expect(a.runs()).toEqual([{ ...run, identity }]);
+    expect(JSON.parse(storage.getItem(history)!)).toHaveLength(2);
   });
 
   it('isolates parent and variant results and exports both', () => {

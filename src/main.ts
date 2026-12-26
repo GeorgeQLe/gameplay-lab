@@ -1,6 +1,6 @@
 import './style.css';
 import manifestSource from '#gameplay-lab-config';
-import { validateManifest } from './manifest';
+import { reviewIdentity, validateManifest } from './manifest';
 import { caseKey, labUrl, launchUrl, routeToCase } from './router';
 import { LAB_PROTOCOL, isGameMessage, type GameToLabMessage, type LabToGameMessage, type WithoutProtocol } from './protocol';
 import { LabStore } from './storage';
@@ -9,7 +9,8 @@ import type { LabRun, LabVerdict, SliceRecord } from './types';
 const manifest = validateManifest(manifestSource);
 const active = routeToCase(manifest, new URLSearchParams(location.search));
 const activeKey = caseKey(active);
-const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), window.localStorage, active.seed);
+const identity = await reviewIdentity(manifest);
+const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), window.localStorage, active.seed, identity);
 let record = store.read(activeKey, active.slice.checks);
 const eventTranscript: GameToLabMessage[] = [];
 const connectedCapabilities = new Set<string>();
@@ -40,6 +41,9 @@ function aiBrief(): string {
     active.variant?.description ?? active.slice.description,
     '',
     `Reproduction: ${location.origin}${labUrl(active.slice, active.variant, active.seed)}`,
+    `Build: ${identity.build ?? 'unknown'}`,
+    `Content: ${identity.contentRevision ?? 'unknown'}`,
+    `Manifest SHA-256: ${identity.manifestSha256 ?? 'unavailable'}`,
     `Seed: ${active.seed}`,
     `Verdict: ${record.verdict}`,
     '',
@@ -72,6 +76,7 @@ app.innerHTML = `
   <aside class="sidebar">
     <header><a href="/" class="brand"><strong>GL</strong><span><b>${escapeHtml(manifest.name)}</b><small>isolated gameplay workbench</small></span></a>
       <div class="build"><i></i>${escapeHtml(manifest.build ?? 'local build')}</div>
+      ${store.transient ? '<p role="status">Incomplete build identity. Save a run or export before leaving this page. Drafts are temporary.</p>' : ''}
     </header>
     <div class="run-progress"><span>PLAYTEST RUN</span><b>${String(manifest.slices.indexOf(active.slice) + 1).padStart(2, '0')} / ${String(manifest.slices.length).padStart(2, '0')}</b></div>
     <nav aria-label="Gameplay slices">${navMarkup()}</nav>

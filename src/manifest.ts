@@ -1,4 +1,4 @@
-import type { GameplaySlice, LabManifest } from './types';
+import type { GameplaySlice, LabManifest, ReviewIdentity } from './types';
 
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -35,8 +35,23 @@ function validateSlice(slice: GameplaySlice, seen: Set<string>): void {
 export function validateManifest(manifest: LabManifest): LabManifest {
   assert(manifest.schemaVersion === 2, 'schemaVersion must be 2');
   assert(Boolean(manifest.name.trim()), 'name is required');
+  for (const key of ['build', 'contentRevision'] as const) {
+    const value = manifest[key];
+    assert(value === undefined || (typeof value === 'string' && value.trim()), key + ' must be nonempty');
+  }
   assert(manifest.slices.length > 0, 'at least one slice is required');
   const seen = new Set<string>();
   manifest.slices.forEach((slice) => validateSlice(slice, seen));
   return manifest;
+}
+
+// Include the evaluated manifest, even when only a launch query or check text changed.
+export async function reviewIdentity(manifest: LabManifest): Promise<ReviewIdentity> {
+  const bytes = new TextEncoder().encode(JSON.stringify(manifest));
+  const digest = await globalThis.crypto?.subtle?.digest('SHA-256', bytes);
+  return {
+    build: manifest.build ?? null,
+    contentRevision: manifest.contentRevision ?? null,
+    manifestSha256: digest ? Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') : null,
+  };
 }

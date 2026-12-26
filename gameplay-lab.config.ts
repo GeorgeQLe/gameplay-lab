@@ -1,11 +1,15 @@
 import type { LabManifest } from './src/types';
 
+declare const __STARTER_CONTENT__: string;
+
 /** Replace these examples with focused scenes from your game. */
 const manifest: LabManifest = {
   schemaVersion: 2,
   name: 'Gameplay Lab',
   description: 'Small experiments. Fast feedback. Reproducible results.',
   build: 'starter 0.1',
+  contentRevision: typeof __STARTER_CONTENT__ === 'string' ? __STARTER_CONTENT__
+    : globalThis.document?.querySelector<HTMLMetaElement>('meta[name="starter-slice-revision"]')?.content,
   defaultSeed: 1337,
   slices: [
     {
