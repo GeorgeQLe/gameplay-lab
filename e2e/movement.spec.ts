@@ -15,6 +15,16 @@ test('releasing movement outside the slice stops input until a new press', async
   await page.clock.runFor(1800);
   await expect(events).not.toContainText('CHECKPOINTS');
 
+  // Holding a key across a focus round trip sends auto-repeat on return.
+  await canvas.click();
+  await page.keyboard.down('d');
+  await page.locator('[data-command="pause"]').focus();
+  await canvas.click();
+  await page.keyboard.down('d');
+  await page.clock.runFor(1800);
+  await page.keyboard.up('d');
+  await expect(events).not.toContainText('CHECKPOINTS');
+
   await canvas.click();
   await page.keyboard.down('ArrowRight');
   await page.clock.runFor(1800);
