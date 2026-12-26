@@ -37,6 +37,7 @@ export interface LabManifest {
   name: string;
   description?: string;
   build?: string;
+  contentRevision?: string;
   defaultSeed?: number;
   slices: GameplaySlice[];
 }
@@ -47,7 +48,14 @@ export interface ActiveCase {
   seed: number;
 }
 
+export interface ReviewIdentity {
+  build: string | null;
+  contentRevision: string | null;
+  manifestSha256: string | null;
+}
+
 export interface SliceRecord {
+  identity?: ReviewIdentity;
   schemaVersion: 2;
   verdict: LabVerdict;
   checks: Record<string, boolean>;
@@ -56,6 +64,7 @@ export interface SliceRecord {
 }
 
 export interface LabRun {
+  identity?: ReviewIdentity;
   schemaVersion: 1;
   id: string;
   savedAt: string;
@@ -69,6 +78,8 @@ export interface LabRun {
 }
 
 export interface LabSessionExport {
+  identity?: ReviewIdentity;
+  unversionedRecords?: Record<string, SliceRecord>;
   schemaVersion: 2;
   exportedAt: string;
   lab: Pick<LabManifest, 'name' | 'build'>;

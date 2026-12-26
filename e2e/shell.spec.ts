@@ -10,6 +10,10 @@ test('connects a slice, records stable checks, and saves an immutable run', asyn
   await page.locator('[data-save-run]').click();
   const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('gameplay-lab:gameplay-lab:__runs__') ?? '[]'));
   expect(runs).toHaveLength(1);
+  expect(runs[0].identity).toEqual({
+    build: 'starter 0.1', contentRevision: expect.stringMatching(/^[a-f0-9]{64}$/),
+    manifestSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
   expect(runs[0]).toMatchObject({ sliceId: 'movement-feel', variantId: 'snappy', seed: 42, verdict: 'pass', checks: { 'responsive-direction': true } });
   await page.locator('[data-command="reset"]').click();
   await expect(page.locator('[data-detail]')).toContainText('seed 42');

@@ -1,4 +1,4 @@
-import type { AcceptanceCheck, LabManifest, LabRun, LabSessionExport, SliceRecord } from './types';
+import type { AcceptanceCheck, LabManifest, LabRun, LabSessionExport, ReviewIdentity, SliceRecord } from './types';
 import { isGameMessage } from './protocol';
 
 export interface KeyValueStorage {
@@ -12,37 +12,57 @@ const blankRecord = (): SliceRecord => ({
 });
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const verdict = (value: unknown): value is SliceRecord['verdict'] => value === 'pass' || value === 'issue' || value === 'untested';
+const revision = (value: unknown) => value === null || (typeof value === 'string' && Boolean(value.trim()));
+const validIdentity = (value: unknown): value is ReviewIdentity => object(value)
+  && revision(value.build) && revision(value.contentRevision)
+  && (value.manifestSha256 === null || (typeof value.manifestSha256 === 'string' && /^[a-f0-9]{64}$/.test(value.manifestSha256)));
+const scope = (pin: ReviewIdentity) => JSON.stringify([pin.build, pin.contentRevision, pin.manifestSha256]);
 const run = (value: unknown): value is LabRun => object(value) && value.schemaVersion === 1
+  && (value.identity === undefined || validIdentity(value.identity))
   && typeof value.id === 'string' && typeof value.savedAt === 'string' && typeof value.sliceId === 'string'
   && (value.variantId === undefined || typeof value.variantId === 'string') && Number.isSafeInteger(value.seed)
   && verdict(value.verdict) && object(value.checks) && Object.values(value.checks).every((item) => typeof item === 'boolean')
   && typeof value.note === 'string' && Array.isArray(value.events) && value.events.every(isGameMessage);
 
 export class LabStore {
+  // An incomplete identity cannot safely reopen a previous build's draft.
+  private readonly temporary = new Map<string, string>();
+  readonly transient: boolean;
   constructor(
     private readonly namespace: string,
     private readonly storage: KeyValueStorage = window.localStorage,
     private readonly seed?: number,
-  ) {}
+    private readonly identity?: ReviewIdentity,
+  ) {
+    if (identity !== undefined) {
+      if (!validIdentity(identity) || seed === undefined) throw new Error('Invalid review identity or missing seed');
+      this.identity = Object.freeze({ ...identity });
+    }
+    this.transient = Boolean(identity && (!identity.build || !identity.contentRevision || !identity.manifestSha256));
+  }
 
   private key(caseId: string): string {
     const suffix = this.seed === undefined ? '' : `@${this.seed}`;
-    return `gameplay-lab:${this.namespace}:${caseId}${suffix}`;
+    const version = this.identity ? '#' + scope(this.identity) : '';
+    return `gameplay-lab:${this.namespace}:${caseId}${suffix}${version}`;
   }
   private runsKey(): string { return `gameplay-lab:${this.namespace}:__runs__`; }
 
   read(caseId: string, checks: AcceptanceCheck[] = []): SliceRecord {
     try {
-      const value = this.storage.getItem(this.key(caseId));
+      const key = this.key(caseId);
+      const value = this.transient ? this.temporary.get(key) : this.storage.getItem(key);
       if (!value) return blankRecord();
       const parsed: unknown = JSON.parse(value);
       if (!object(parsed)) return blankRecord();
+      if (this.identity && (!validIdentity(parsed.identity) || scope(parsed.identity) !== scope(this.identity))) return blankRecord();
       const legacyChecks = Array.isArray(parsed.checks) ? parsed.checks : null;
       const migratedChecks = legacyChecks
         ? Object.fromEntries(checks.map((check, index) => [check.id, legacyChecks[index] === true]))
         : object(parsed.checks) ? Object.fromEntries(Object.entries(parsed.checks).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean')) : {};
       return {
         schemaVersion: 2,
+        ...(this.identity && { identity: this.identity }),
         verdict: verdict(parsed.verdict) ? parsed.verdict : 'untested',
         checks: migratedChecks,
         note: typeof parsed.note === 'string' ? parsed.note : '',
@@ -54,12 +74,16 @@ export class LabStore {
   }
 
   write(caseId: string, record: Omit<SliceRecord, 'updatedAt' | 'schemaVersion'>): SliceRecord {
-    const saved = { schemaVersion: 2 as const, ...record, updatedAt: new Date().toISOString() };
-    this.storage.setItem(this.key(caseId), JSON.stringify(saved));
+    const saved = { schemaVersion: 2 as const, ...record, identity: this.identity, updatedAt: new Date().toISOString() };
+    if (this.transient) this.temporary.set(this.key(caseId), JSON.stringify(saved));
+    else this.storage.setItem(this.key(caseId), JSON.stringify(saved));
     return saved;
   }
 
-  clear(caseId: string): void { this.storage.removeItem(this.key(caseId)); }
+  clear(caseId: string): void {
+    if (this.transient) this.temporary.delete(this.key(caseId));
+    else this.storage.removeItem(this.key(caseId));
+  }
 
   runs(): LabRun[] {
     try {
@@ -69,7 +93,14 @@ export class LabStore {
   }
 
   saveRun(run: LabRun): void {
-    this.storage.setItem(this.runsKey(), JSON.stringify([...this.runs(), run]));
+    if (this.identity && (run.seed !== this.seed || (run.identity !== undefined &&
+      (!validIdentity(run.identity) || scope(run.identity) !== scope(this.identity))))) {
+      throw new Error('Run belongs to another review');
+    }
+    const history: unknown = JSON.parse(this.storage.getItem(this.runsKey()) ?? '[]');
+    if (!Array.isArray(history)) throw new Error('Cannot append to invalid run history');
+    const saved = this.identity ? { ...run, identity: this.identity } : run;
+    this.storage.setItem(this.runsKey(), JSON.stringify([...history, saved]));
   }
 
   private records(manifest: LabManifest): Record<string, SliceRecord> {
@@ -84,12 +115,17 @@ export class LabStore {
   export(manifest: LabManifest): LabSessionExport {
     // Historical drafts have no reliable seed. Keep them available for export only.
     const legacy: Record<string, SliceRecord> = this.seed === undefined ? {} : new LabStore(this.namespace, this.storage).records(manifest);
-    const unseededRecords = Object.fromEntries(Object.entries(legacy).filter(([, record]) =>
+    const edited = (records: Record<string, SliceRecord>) => Object.fromEntries(Object.entries(records).filter(([, record]) =>
       record.verdict !== 'untested' || record.note || Object.keys(record.checks).length));
+    const unseededRecords = edited(legacy);
+    const unversionedRecords = this.identity
+      ? edited(new LabStore(this.namespace, this.storage, this.seed).records(manifest)) : {};
     return {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       lab: { name: manifest.name, build: manifest.build },
+      ...(this.identity && { identity: this.identity }),
+      ...(Object.keys(unversionedRecords).length ? { unversionedRecords } : {}),
       ...(this.seed === undefined ? {} : { seed: this.seed }),
       ...(Object.keys(unseededRecords).length ? { unseededRecords } : {}),
       records: this.records(manifest), runs: this.runs(),
