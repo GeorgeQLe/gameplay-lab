@@ -22,9 +22,13 @@ export class LabStore {
   constructor(
     private readonly namespace: string,
     private readonly storage: KeyValueStorage = window.localStorage,
+    private readonly seed?: number,
   ) {}
 
-  private key(caseId: string): string { return `gameplay-lab:${this.namespace}:${caseId}`; }
+  private key(caseId: string): string {
+    const suffix = this.seed === undefined ? '' : `@${this.seed}`;
+    return `gameplay-lab:${this.namespace}:${caseId}${suffix}`;
+  }
   private runsKey(): string { return `gameplay-lab:${this.namespace}:__runs__`; }
 
   read(caseId: string, checks: AcceptanceCheck[] = []): SliceRecord {
@@ -68,17 +72,27 @@ export class LabStore {
     this.storage.setItem(this.runsKey(), JSON.stringify([...this.runs(), run]));
   }
 
-  export(manifest: LabManifest): LabSessionExport {
+  private records(manifest: LabManifest): Record<string, SliceRecord> {
     const records: Record<string, SliceRecord> = {};
     for (const slice of manifest.slices) {
       records[slice.id] = this.read(slice.id, slice.checks);
       for (const variant of slice.variants ?? []) records[`${slice.id}:${variant.id}`] = this.read(`${slice.id}:${variant.id}`, slice.checks);
     }
+    return records;
+  }
+
+  export(manifest: LabManifest): LabSessionExport {
+    // Historical drafts have no reliable seed. Keep them available for export only.
+    const legacy: Record<string, SliceRecord> = this.seed === undefined ? {} : new LabStore(this.namespace, this.storage).records(manifest);
+    const unseededRecords = Object.fromEntries(Object.entries(legacy).filter(([, record]) =>
+      record.verdict !== 'untested' || record.note || Object.keys(record.checks).length));
     return {
       schemaVersion: 2,
       exportedAt: new Date().toISOString(),
       lab: { name: manifest.name, build: manifest.build },
-      records, runs: this.runs(),
+      ...(this.seed === undefined ? {} : { seed: this.seed }),
+      ...(Object.keys(unseededRecords).length ? { unseededRecords } : {}),
+      records: this.records(manifest), runs: this.runs(),
     };
   }
 }

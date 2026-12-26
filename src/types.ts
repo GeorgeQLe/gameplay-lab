@@ -72,6 +72,8 @@ export interface LabSessionExport {
   schemaVersion: 2;
   exportedAt: string;
   lab: Pick<LabManifest, 'name' | 'build'>;
+  seed?: number;
+  unseededRecords?: Record<string, SliceRecord>;
   records: Record<string, SliceRecord>;
   runs: LabRun[];
 }

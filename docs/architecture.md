@@ -40,14 +40,16 @@ This avoids pretending one JavaScript package can directly embed every engine.
 ## Data model
 
 `LabManifest` contains ordered `GameplaySlice` records. Each slice can contain
-variants that override its URL or query parameters. Persistent records use
-`slice-id` for a primary slice and `slice-id:variant-id` for a variant, ensuring
-feedback never leaks between comparisons.
+variants that override its URL or query parameters. Draft keys use
+`slice-id@seed` for a primary slice and `slice-id:variant-id@seed` for a variant.
+Changing the seed loads that scenario's own verdict, checks and note. A new
+seed starts untested. Returning to a previous seed restores its draft.
 
 Storage is local-first and namespaced by lab name. Export format version 2
-contains current per-variant progress plus immutable saved runs, designed to be
-attached to a pull request or bug report. Legacy index-based check arrays are
-mapped to the current stable check IDs when read.
+keeps the existing case keys in `records` and identifies their active `seed`.
+The `runs` history still includes immutable snapshots across all seeds.
+Older drafts without a known seed remain available as `unseededRecords` in
+exports. Legacy index-based check arrays map to stable check IDs when read.
 
 ## Security note
 
