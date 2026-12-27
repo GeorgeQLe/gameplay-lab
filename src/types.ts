@@ -75,6 +75,8 @@ export interface LabRun {
   checks: Record<string, boolean>;
   note: string;
   events: import('./protocol').GameToLabMessage[];
+  /** Number of older events left out because the slice sent more than a run keeps. */
+  droppedEvents?: number;
 }
 
 export interface LabSessionExport {

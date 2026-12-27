@@ -72,7 +72,10 @@ reader for versioned drafts. No stored draft is migrated on load.
 
 Storage is local-first and namespaced by lab name. Export format version 2
 keeps the existing case keys in `records` and identifies their active `seed`.
-The `runs` history still includes immutable snapshots across all seeds.
+The `runs` history still includes immutable snapshots across all seeds. A run
+keeps the latest 5,000 protocol events and counts older ones in `droppedEvents`.
+If the browser refuses to store a draft or run, the shell keeps it in the page,
+includes it in exports, and shows a warning.
 Older drafts without a known seed remain available as `unseededRecords` in
 exports. Legacy index-based check arrays map to stable check IDs when read.
 

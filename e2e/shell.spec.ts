@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test('connects a slice, records stable checks, and saves an immutable run', async ({ page }) => {
@@ -52,4 +53,40 @@ test('a new seed cannot inherit a pass from the previous scenario', async ({ pag
   await expect(check).toBeChecked();
   await expect(note).toHaveValue('Reviewed seed 42');
   await expect(selected).toHaveText('PASS');
+});
+
+test('says so when the browser cannot store a run', async ({ page }) => {
+  await page.goto('/?slice=movement-feel&variant=snappy&seed=42');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException('quota', 'QuotaExceededError'); };
+  });
+  const warning = page.locator('[data-storage-warning]');
+  await expect(warning).toBeHidden();
+  await page.locator('.note textarea').fill('not stored');
+  await expect(warning).toContainText('Browser storage is full');
+  await page.locator('[data-save-run]').click();
+  await expect(page.locator('[data-save-run]')).toHaveText('NOT SAVED — EXPORT RUN');
+  const downloading = page.waitForEvent('download');
+  await page.locator('[data-export]').click();
+  const exported = JSON.parse(await readFile(await (await downloading).path(), 'utf8'));
+  expect(exported.runs).toMatchObject([{ note: 'not stored' }]);
+});
+
+test('a narrow screen can export a run when storage access is denied', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('/?slice=movement-feel&variant=snappy&seed=42');
+  await page.locator('button[data-verdict="pass"]').click();
+  await page.locator('[data-save-run]').click();
+  const warning = page.locator('[data-storage-warning]');
+  await expect(warning).toBeInViewport();
+  await expect(warning).toContainText('Browser storage is full or blocked');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'EXPORT RUN', exact: true }).click();
+  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  expect(exported.runs).toMatchObject([{ seed: 42, verdict: 'pass' }]);
 });

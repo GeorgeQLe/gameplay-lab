@@ -7,6 +7,13 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+// Accessing the storage property itself can throw in a restricted browser.
+const browserStorage: KeyValueStorage = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+  removeItem: (key) => window.localStorage.removeItem(key),
+};
+
 const blankRecord = (): SliceRecord => ({
   schemaVersion: 2, verdict: 'untested', checks: {}, note: '', updatedAt: new Date(0).toISOString(),
 });
@@ -25,12 +32,15 @@ const run = (value: unknown): value is LabRun => object(value) && value.schemaVe
   && typeof value.note === 'string' && Array.isArray(value.events) && value.events.every(isGameMessage);
 
 export class LabStore {
-  // An incomplete identity cannot safely reopen a previous build's draft.
+  // Drafts kept only in this page: those the browser refused to store, and all of
+  // them when an incomplete identity cannot safely reopen a previous build's draft.
   private readonly temporary = new Map<string, string>();
+  // Runs the browser refused to store. They stay in exports and are retried.
+  private unsavedRuns: LabRun[] = [];
   readonly transient: boolean;
   constructor(
     private readonly namespace: string,
-    private readonly storage: KeyValueStorage = window.localStorage,
+    private readonly storage: KeyValueStorage = browserStorage,
     private readonly seed?: number,
     private readonly identity?: ReviewIdentity,
   ) {
@@ -51,7 +61,7 @@ export class LabStore {
   read(caseId: string, checks: AcceptanceCheck[] = []): SliceRecord {
     try {
       const key = this.key(caseId);
-      const value = this.transient ? this.temporary.get(key) : this.storage.getItem(key);
+      const value = this.temporary.get(key) ?? (this.transient ? null : this.storage.getItem(key));
       if (!value) return blankRecord();
       const parsed: unknown = JSON.parse(value);
       if (!object(parsed)) return blankRecord();
@@ -73,36 +83,71 @@ export class LabStore {
     }
   }
 
+  /** True when some work exists only in this page and is lost on reload unless exported. */
+  get hasUnsavedWork(): boolean {
+    return this.unsavedRuns.length > 0 || (!this.transient && this.temporary.size > 0);
+  }
+
+  /** Never throws because storage is full: the draft is then kept in this page, see hasUnsavedWork. */
   write(caseId: string, record: Omit<SliceRecord, 'updatedAt' | 'schemaVersion'>): SliceRecord {
     if (record.identity !== undefined && (!this.identity || !validIdentity(record.identity) ||
       scope(record.identity) !== scope(this.identity))) throw new Error('Draft belongs to another review');
     const saved = { schemaVersion: 2 as const, ...record, identity: this.identity, updatedAt: new Date().toISOString() };
-    if (this.transient) this.temporary.set(this.key(caseId), JSON.stringify(saved));
-    else this.storage.setItem(this.key(caseId), JSON.stringify(saved));
+    const key = this.key(caseId);
+    this.temporary.set(key, JSON.stringify(saved));
+    if (!this.transient && this.store(key, JSON.stringify(saved))) this.temporary.delete(key);
     return saved;
   }
 
   clear(caseId: string): void {
-    if (this.transient) this.temporary.delete(this.key(caseId));
-    else this.storage.removeItem(this.key(caseId));
+    this.temporary.delete(this.key(caseId));
+    if (!this.transient) this.storage.removeItem(this.key(caseId));
+  }
+
+  private store(key: string, value: string): boolean {
+    try {
+      this.storage.setItem(key, value);
+      return true;
+    } catch {
+      return false; // The browser's quota is used up, or it blocks storage.
+    }
   }
 
   runs(): LabRun[] {
+    return [...this.storedRuns(), ...this.unsavedRuns];
+  }
+
+  private storedRuns(): LabRun[] {
     try {
       const value: unknown = JSON.parse(this.storage.getItem(this.runsKey()) ?? '[]');
       return Array.isArray(value) ? value.filter(run) : [];
     } catch { return []; }
   }
 
-  saveRun(run: LabRun): void {
+  /**
+   * Returns whether the run is stored in the browser. If not, it is kept in this
+   * page: exports include it, and the next saveRun tries to store it again.
+   */
+  saveRun(run: LabRun): boolean {
     if (this.identity && (run.seed !== this.seed || (run.identity !== undefined &&
       (!validIdentity(run.identity) || scope(run.identity) !== scope(this.identity))))) {
       throw new Error('Run belongs to another review');
     }
-    const history: unknown = JSON.parse(this.storage.getItem(this.runsKey()) ?? '[]');
-    if (!Array.isArray(history)) throw new Error('Cannot append to invalid run history');
     const saved = this.identity ? { ...run, identity: this.identity } : run;
-    this.storage.setItem(this.runsKey(), JSON.stringify([...history, saved]));
+    const pending = [...this.unsavedRuns, saved];
+    // Do not overwrite a history we cannot read. Keep new runs for export and retry.
+    let previous: string | null;
+    try {
+      previous = this.storage.getItem(this.runsKey());
+    } catch {
+      this.unsavedRuns = pending;
+      return false;
+    }
+    const history: unknown = JSON.parse(previous ?? '[]');
+    if (!Array.isArray(history)) throw new Error('Cannot append to invalid run history');
+    const stored = this.store(this.runsKey(), JSON.stringify([...history, ...pending]));
+    this.unsavedRuns = stored ? [] : pending;
+    return stored;
   }
 
   private records(manifest: LabManifest): Record<string, SliceRecord> {

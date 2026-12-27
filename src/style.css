@@ -78,6 +78,9 @@ main { position: fixed; inset: 0 0 0 310px; background: #09110f; }
 .brief-top button { width: 23px; height: 23px; color: #91a89d; background: transparent; border: 1px solid rgba(145,168,157,.25); cursor: pointer; }
 .brief h1 { margin: 12px 0 7px; font: 800 25px/.95 "Arial Black", sans-serif; letter-spacing: -.7px; text-transform: uppercase; }
 .brief > p { margin: 0; color: #9bada5; font-size: 12px; line-height: 1.5; }
+.brief > .storage-warning { margin: 12px 0 0; color: var(--orange); }
+.brief > [data-mobile-export] { display: none; }
+.brief > .storage-warning:empty { display: none; }
 .brief ol { margin: 12px 0; padding-left: 24px; color: #91a69d; font-size: 10px; line-height: 1.7; }
 .checks { display: grid; gap: 3px; margin: 14px 0; }
 .checks label { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 8px; min-height: 29px; color: #b5c4bd; font-size: 11px; cursor: pointer; }
@@ -113,7 +116,8 @@ main { position: fixed; inset: 0 0 0 310px; background: #09110f; }
   main { inset: 102px 0 0; }
   .brief { top: 160px; right: 8px; width: 238px; padding: 12px; }
   .brief h1 { font-size: 18px; }
-  .brief > p, .brief ol, .checks, .note { display: none; }
+  .brief:not(.collapsed) > .storage-warning:not(:empty) + [data-mobile-export] { display: block; }
+  .brief > p:not(.storage-warning), .brief ol, .checks, .note { display: none; }
   .stage-toolbar label { display: none; }
   .stage-toolbar button { padding: 0 7px; }
 }
