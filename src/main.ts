@@ -12,7 +12,11 @@ const activeKey = caseKey(active);
 const identity = await reviewIdentity(manifest);
 const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), window.localStorage, active.seed, identity);
 let record = store.read(activeKey, active.slice.checks);
+// A slice can send metrics every frame. A run keeps the most recent events, so
+// that one long session does not use up the browser's storage.
+const MAX_RUN_EVENTS = 5000;
 const eventTranscript: GameToLabMessage[] = [];
+let droppedEvents = 0;
 const connectedCapabilities = new Set<string>();
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -100,6 +104,7 @@ app.innerHTML = `
     <div class="checks">${active.slice.checks.map((check) => `<label><input type="checkbox" data-check="${escapeHtml(check.id)}" ${record.checks[check.id] ? 'checked' : ''}><i></i><span>${escapeHtml(check.text)}</span></label>`).join('')}</div>
     <div class="verdict"><span>VERDICT</span><div>${(['pass', 'issue', 'untested'] as LabVerdict[]).map((value) => `<button data-verdict="${value}" class="${record.verdict === value ? 'selected' : ''}">${value === 'issue' ? 'FLAG ISSUE' : value.toUpperCase()}</button>`).join('')}</div></div>
     <label class="note"><span>FIELD NOTE</span><textarea rows="3" placeholder="Capture a repro, observation, or next change…">${escapeHtml(record.note)}</textarea></label>
+    <p class="storage-warning" role="alert" data-storage-warning></p>
     <button class="ai-brief" data-save-run>SAVE IMMUTABLE RUN</button>
     <button class="ai-brief" data-ai>COPY AI HANDOFF</button>
   </section>`;
@@ -110,8 +115,18 @@ const status = document.querySelector<HTMLElement>('[data-status]')!;
 const detail = document.querySelector<HTMLElement>('[data-detail]')!;
 const events = document.querySelector<HTMLElement>('[data-events]')!;
 
+const storageWarning = document.querySelector<HTMLElement>('[data-storage-warning]')!;
+
+function showStorageState(): void {
+  const text = store.hasUnsavedWork
+    ? 'Browser storage is full or blocked. This work exists only in this page: use Export run before you leave or reload it.'
+    : '';
+  if (storageWarning.textContent !== text) storageWarning.textContent = text;
+}
+
 function persist(): void {
   record = store.write(activeKey, { verdict: record.verdict, checks: record.checks, note: record.note });
+  showStorageState();
 }
 
 function send(message: WithoutProtocol<LabToGameMessage>): void {
@@ -120,6 +135,10 @@ function send(message: WithoutProtocol<LabToGameMessage>): void {
 
 function addEvent(message: GameToLabMessage): void {
   eventTranscript.push(structuredClone(message));
+  if (eventTranscript.length > MAX_RUN_EVENTS) {
+    eventTranscript.shift();
+    droppedEvents += 1;
+  }
   const row = document.createElement('p');
   row.dataset.type = message.type;
   if (message.type === 'metric') row.textContent = `${message.name.toUpperCase()}  ${message.value}${message.unit ?? ''}`;
@@ -211,9 +230,15 @@ document.querySelector<HTMLButtonElement>('[data-save-run]')!.addEventListener('
     checks: structuredClone(record.checks),
     note: record.note,
     events: structuredClone(eventTranscript),
+    ...(droppedEvents > 0 && { droppedEvents }),
   };
-  store.saveRun(run);
-  button.textContent = 'RUN SAVED';
+  try {
+    button.textContent = store.saveRun(run) ? 'RUN SAVED' : 'NOT SAVED — EXPORT RUN';
+    showStorageState();
+  } catch (error) {
+    button.textContent = 'NOT SAVED';
+    storageWarning.textContent = error instanceof Error ? error.message : String(error);
+  }
   window.setTimeout(() => { button.textContent = 'SAVE IMMUTABLE RUN'; }, 1800);
 });
 

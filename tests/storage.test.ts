@@ -119,4 +119,63 @@ describe('lab store', () => {
     storage.setItem('gameplay-lab:test:__runs__', JSON.stringify([{ schemaVersion: 1, id: 'bad' }]));
     expect(new LabStore('test', storage).runs()).toEqual([]);
   });
+
+  describe('when the browser refuses to store more', () => {
+    class LimitedStorage extends MemoryStorage {
+      full = false;
+      setItem(key: string, value: string) {
+        if (this.full) throw new DOMException('quota', 'QuotaExceededError');
+        super.setItem(key, value);
+      }
+    }
+    const id = 'movement-feel';
+    const draft = (note: string) => ({ verdict: 'issue' as const, checks: {}, note });
+    const run = (name: string) => ({ schemaVersion: 1 as const, id: name, savedAt: '2026-08-13T00:00:00.000Z',
+      sliceId: id, seed: 1, events: [], ...draft(name) });
+
+    it('keeps the draft in the page and exports it', () => {
+      const storage = new LimitedStorage();
+      const store = new LabStore('test', storage);
+      store.write(id, draft('stored'));
+      expect(store.hasUnsavedWork).toBe(false);
+      storage.full = true;
+      store.write(id, draft('newer'));
+      expect(store.hasUnsavedWork).toBe(true);
+      expect(store.read(id).note).toBe('newer');
+      expect(store.export(config).records[id]?.note).toBe('newer');
+      expect(new LabStore('test', storage).read(id).note).toBe('stored');
+
+      storage.full = false;
+      store.write(id, draft('newest'));
+      expect(store.hasUnsavedWork).toBe(false);
+      expect(new LabStore('test', storage).read(id).note).toBe('newest');
+    });
+
+    it('keeps the run in the page, exports it, and stores it with the next one', () => {
+      const storage = new LimitedStorage();
+      const store = new LabStore('test', storage);
+      const ids = (from: LabStore) => from.runs().map((item) => item.id);
+      expect(store.saveRun(run('a'))).toBe(true);
+      storage.full = true;
+      expect(store.saveRun(run('b'))).toBe(false);
+      expect(store.hasUnsavedWork).toBe(true);
+      expect(store.export(config).runs.map((item) => item.id)).toEqual(['a', 'b']);
+      expect(ids(new LabStore('test', storage))).toEqual(['a']);
+
+      storage.full = false;
+      expect(store.saveRun(run('c'))).toBe(true);
+      expect(store.hasUnsavedWork).toBe(false);
+      expect(ids(new LabStore('test', storage))).toEqual(['a', 'b', 'c']);
+    });
+
+    it('forgets an unsaved draft when it is cleared', () => {
+      const storage = new LimitedStorage();
+      const store = new LabStore('test', storage);
+      storage.full = true;
+      store.write(id, draft('unsaved'));
+      store.clear(id);
+      expect(store.read(id).note).toBe('');
+      expect(store.hasUnsavedWork).toBe(false);
+    });
+  });
 });
