@@ -71,3 +71,22 @@ test('says so when the browser cannot store a run', async ({ page }) => {
   const exported = JSON.parse(await readFile(await (await downloading).path(), 'utf8'));
   expect(exported.runs).toMatchObject([{ note: 'not stored' }]);
 });
+
+test('a narrow screen can export a run when storage access is denied', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto('/?slice=movement-feel&variant=snappy&seed=42');
+  await page.locator('button[data-verdict="pass"]').click();
+  await page.locator('[data-save-run]').click();
+  const warning = page.locator('[data-storage-warning]');
+  await expect(warning).toBeInViewport();
+  await expect(warning).toContainText('Browser storage is full or blocked');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'EXPORT RUN', exact: true }).click();
+  const exported = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+  expect(exported.runs).toMatchObject([{ seed: 42, verdict: 'pass' }]);
+});

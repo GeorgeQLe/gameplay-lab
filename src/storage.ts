@@ -7,6 +7,13 @@ export interface KeyValueStorage {
   removeItem(key: string): void;
 }
 
+// Accessing the storage property itself can throw in a restricted browser.
+const browserStorage: KeyValueStorage = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+  removeItem: (key) => window.localStorage.removeItem(key),
+};
+
 const blankRecord = (): SliceRecord => ({
   schemaVersion: 2, verdict: 'untested', checks: {}, note: '', updatedAt: new Date(0).toISOString(),
 });
@@ -33,7 +40,7 @@ export class LabStore {
   readonly transient: boolean;
   constructor(
     private readonly namespace: string,
-    private readonly storage: KeyValueStorage = window.localStorage,
+    private readonly storage: KeyValueStorage = browserStorage,
     private readonly seed?: number,
     private readonly identity?: ReviewIdentity,
   ) {
@@ -126,10 +133,18 @@ export class LabStore {
       (!validIdentity(run.identity) || scope(run.identity) !== scope(this.identity))))) {
       throw new Error('Run belongs to another review');
     }
-    const history: unknown = JSON.parse(this.storage.getItem(this.runsKey()) ?? '[]');
-    if (!Array.isArray(history)) throw new Error('Cannot append to invalid run history');
     const saved = this.identity ? { ...run, identity: this.identity } : run;
     const pending = [...this.unsavedRuns, saved];
+    // Do not overwrite a history we cannot read. Keep new runs for export and retry.
+    let previous: string | null;
+    try {
+      previous = this.storage.getItem(this.runsKey());
+    } catch {
+      this.unsavedRuns = pending;
+      return false;
+    }
+    const history: unknown = JSON.parse(previous ?? '[]');
+    if (!Array.isArray(history)) throw new Error('Cannot append to invalid run history');
     const stored = this.store(this.runsKey(), JSON.stringify([...history, ...pending]));
     this.unsavedRuns = stored ? [] : pending;
     return stored;

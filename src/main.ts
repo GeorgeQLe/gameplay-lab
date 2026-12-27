@@ -10,7 +10,7 @@ const manifest = validateManifest(manifestSource);
 const active = routeToCase(manifest, new URLSearchParams(location.search));
 const activeKey = caseKey(active);
 const identity = await reviewIdentity(manifest);
-const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), window.localStorage, active.seed, identity);
+const store = new LabStore(manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), undefined, active.seed, identity);
 let record = store.read(activeKey, active.slice.checks);
 // A slice can send metrics every frame. A run keeps the most recent events, so
 // that one long session does not use up the browser's storage.
@@ -105,6 +105,7 @@ app.innerHTML = `
     <div class="verdict"><span>VERDICT</span><div>${(['pass', 'issue', 'untested'] as LabVerdict[]).map((value) => `<button data-verdict="${value}" class="${record.verdict === value ? 'selected' : ''}">${value === 'issue' ? 'FLAG ISSUE' : value.toUpperCase()}</button>`).join('')}</div></div>
     <label class="note"><span>FIELD NOTE</span><textarea rows="3" placeholder="Capture a repro, observation, or next change…">${escapeHtml(record.note)}</textarea></label>
     <p class="storage-warning" role="alert" data-storage-warning></p>
+    <button class="ai-brief" data-mobile-export>EXPORT RUN</button>
     <button class="ai-brief" data-save-run>SAVE IMMUTABLE RUN</button>
     <button class="ai-brief" data-ai>COPY AI HANDOFF</button>
   </section>`;
@@ -213,8 +214,11 @@ document.querySelector<HTMLButtonElement>('[data-collapse]')!.addEventListener('
   button.ariaLabel = collapsed ? 'Expand verification brief' : 'Collapse verification brief';
 });
 
-document.querySelector<HTMLButtonElement>('[data-export]')!.addEventListener('click', () => {
+function exportRun(): void {
   download(`gameplay-lab-${new Date().toISOString().slice(0, 10)}.json`, store.export(manifest));
+}
+document.querySelectorAll('[data-export], [data-mobile-export]').forEach((button) => {
+  button.addEventListener('click', exportRun);
 });
 
 document.querySelector<HTMLButtonElement>('[data-save-run]')!.addEventListener('click', (event) => {
